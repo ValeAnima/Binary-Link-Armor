@@ -652,7 +652,7 @@ STRINGS.update({
     "client_store.client_exists": "Klient „{name}” jest już zapisany.",
     "provisioning.server_private_key_missing": "Konfiguracja serwera nie zawiera PrivateKey.",
     "serializer.unsupported_line_type": "Nieobsługiwany typ linii: {kind}",
-    "error.with_detail": "{message}\\n\\nSzczegóły: {detail}",
+    "error.with_detail": "{message}\n\nSzczegóły: {detail}",
 
     "sidebar.import_tunnel": "Importuj tunel",
     "import_tunnel.title": "Importuj tunel",
