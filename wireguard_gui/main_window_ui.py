@@ -245,6 +245,10 @@ class MainWindowUiMixin:
             tr("tunnel.delete")
         )
 
+        if hasattr(self, "_peer_cards"):
+            for card in self._peer_cards.values():
+                card.retranslate()
+
         # Dynamic texts are rebuilt by the normal
         # refresh/display path.
         self.refresh_tunnels()
