@@ -398,25 +398,27 @@ class PeerCard(QFrame):
         fields_layout.setVerticalSpacing(10)
         fields_layout.setColumnStretch(1, 1)
 
+        self._field_labels: dict[str, QLabel] = {}
+
         self.endpoint_value = self.create_field(
             fields_layout,
             0,
-            tr("peer_card.endpoint"),
+            "peer_card.endpoint",
         )
         self.allowed_ips_value = self.create_field(
             fields_layout,
             1,
-            tr("peer_card.allowed_ips"),
+            "peer_card.allowed_ips",
         )
         self.public_key_value = self.create_field(
             fields_layout,
             2,
-            tr("peer_card.public_key"),
+            "peer_card.public_key",
         )
         self.handshake_value = self.create_field(
             fields_layout,
             3,
-            tr("peer_card.handshake"),
+            "peer_card.handshake",
         )
 
         transfer_layout = QHBoxLayout()
@@ -440,10 +442,12 @@ class PeerCard(QFrame):
         self,
         layout: QGridLayout,
         row: int,
-        title: str,
+        title_key: str,
     ) -> QLabel:
-        title_label = QLabel(title)
+        title_label = QLabel(tr(title_key))
         title_label.setObjectName("fieldLabel")
+
+        self._field_labels[title_key] = title_label
 
         value_label = QLabel("—")
         value_label.setObjectName("fieldValue")
@@ -456,6 +460,10 @@ class PeerCard(QFrame):
         layout.addWidget(value_label, row, 1)
 
         return value_label
+
+    def retranslate(self) -> None:
+        for key, label in self._field_labels.items():
+            label.setText(tr(key))
 
     def set_action_callbacks(
         self,
