@@ -6,7 +6,8 @@
 <policyconfig>
     <vendor>Binary Link Armor</vendor>
 
-    <action id="io.github.valeanima.binarylinkarmor.read">
+    <!-- Periodic GUI status refresh: no password for active local session. -->
+    <action id="io.github.valeanima.binarylinkarmor.read.snapshot">
         <description>Read WireGuard tunnel status</description>
         <message>Read WireGuard tunnel status</message>
 
@@ -20,16 +21,124 @@
         <annotate key="org.freedesktop.policykit.exec.argv1">snapshot</annotate>
     </action>
 
-    <action id="io.github.valeanima.binarylinkarmor.manage">
+    <action id="io.github.valeanima.binarylinkarmor.manage.list">
         <description>Manage WireGuard tunnels</description>
         <message>Authenticate to manage WireGuard tunnels</message>
-
         <defaults>
             <allow_any>no</allow_any>
             <allow_inactive>no</allow_inactive>
             <allow_active>auth_admin_keep</allow_active>
         </defaults>
-
         <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/binary-link-armor-helper</annotate>
+        <annotate key="org.freedesktop.policykit.exec.argv1">list</annotate>
     </action>
+
+    <action id="io.github.valeanima.binarylinkarmor.manage.status">
+        <description>Manage WireGuard tunnels</description>
+        <message>Authenticate to manage WireGuard tunnels</message>
+        <defaults>
+            <allow_any>no</allow_any>
+            <allow_inactive>no</allow_inactive>
+            <allow_active>auth_admin_keep</allow_active>
+        </defaults>
+        <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/binary-link-armor-helper</annotate>
+        <annotate key="org.freedesktop.policykit.exec.argv1">status</annotate>
+    </action>
+
+    <action id="io.github.valeanima.binarylinkarmor.manage.up">
+        <description>Manage WireGuard tunnels</description>
+        <message>Authenticate to manage WireGuard tunnels</message>
+        <defaults>
+            <allow_any>no</allow_any>
+            <allow_inactive>no</allow_inactive>
+            <allow_active>auth_admin_keep</allow_active>
+        </defaults>
+        <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/binary-link-armor-helper</annotate>
+        <annotate key="org.freedesktop.policykit.exec.argv1">up</annotate>
+    </action>
+
+    <action id="io.github.valeanima.binarylinkarmor.manage.down">
+        <description>Manage WireGuard tunnels</description>
+        <message>Authenticate to manage WireGuard tunnels</message>
+        <defaults>
+            <allow_any>no</allow_any>
+            <allow_inactive>no</allow_inactive>
+            <allow_active>auth_admin_keep</allow_active>
+        </defaults>
+        <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/binary-link-armor-helper</annotate>
+        <annotate key="org.freedesktop.policykit.exec.argv1">down</annotate>
+    </action>
+
+    <action id="io.github.valeanima.binarylinkarmor.manage.read-config">
+        <description>Manage WireGuard tunnels</description>
+        <message>Authenticate to manage WireGuard tunnels</message>
+        <defaults>
+            <allow_any>no</allow_any>
+            <allow_inactive>no</allow_inactive>
+            <allow_active>auth_admin_keep</allow_active>
+        </defaults>
+        <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/binary-link-armor-helper</annotate>
+        <annotate key="org.freedesktop.policykit.exec.argv1">read-config</annotate>
+    </action>
+
+    <action id="io.github.valeanima.binarylinkarmor.manage.create-config">
+        <description>Manage WireGuard tunnels</description>
+        <message>Authenticate to manage WireGuard tunnels</message>
+        <defaults>
+            <allow_any>no</allow_any>
+            <allow_inactive>no</allow_inactive>
+            <allow_active>auth_admin_keep</allow_active>
+        </defaults>
+        <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/binary-link-armor-helper</annotate>
+        <annotate key="org.freedesktop.policykit.exec.argv1">create-config</annotate>
+    </action>
+
+    <action id="io.github.valeanima.binarylinkarmor.manage.delete-config">
+        <description>Manage WireGuard tunnels</description>
+        <message>Authenticate to manage WireGuard tunnels</message>
+        <defaults>
+            <allow_any>no</allow_any>
+            <allow_inactive>no</allow_inactive>
+            <allow_active>auth_admin_keep</allow_active>
+        </defaults>
+        <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/binary-link-armor-helper</annotate>
+        <annotate key="org.freedesktop.policykit.exec.argv1">delete-config</annotate>
+    </action>
+
+    <action id="io.github.valeanima.binarylinkarmor.manage.write-config">
+        <description>Manage WireGuard tunnels</description>
+        <message>Authenticate to manage WireGuard tunnels</message>
+        <defaults>
+            <allow_any>no</allow_any>
+            <allow_inactive>no</allow_inactive>
+            <allow_active>auth_admin_keep</allow_active>
+        </defaults>
+        <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/binary-link-armor-helper</annotate>
+        <annotate key="org.freedesktop.policykit.exec.argv1">write-config</annotate>
+    </action>
+
+    <action id="io.github.valeanima.binarylinkarmor.manage.restart">
+        <description>Manage WireGuard tunnels</description>
+        <message>Authenticate to manage WireGuard tunnels</message>
+        <defaults>
+            <allow_any>no</allow_any>
+            <allow_inactive>no</allow_inactive>
+            <allow_active>auth_admin_keep</allow_active>
+        </defaults>
+        <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/binary-link-armor-helper</annotate>
+        <annotate key="org.freedesktop.policykit.exec.argv1">restart</annotate>
+    </action>
+
+    <action id="io.github.valeanima.binarylinkarmor.manage.restore-backup">
+        <description>Manage WireGuard tunnels</description>
+        <message>Authenticate to manage WireGuard tunnels</message>
+        <defaults>
+            <allow_any>no</allow_any>
+            <allow_inactive>no</allow_inactive>
+            <allow_active>auth_admin_keep</allow_active>
+        </defaults>
+        <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/binary-link-armor-helper</annotate>
+        <annotate key="org.freedesktop.policykit.exec.argv1">restore-backup</annotate>
+    </action>
+
 </policyconfig>
