@@ -1,0 +1,933 @@
+#!/usr/bin/python3
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+from datetime import datetime
+from pathlib import Path
+
+
+WIREGUARD_DIR = Path("/etc/wireguard")
+BACKUP_DIR = WIREGUARD_DIR / ".backups"
+
+WG_QUICK = "/usr/bin/wg-quick"
+WG = "/usr/bin/wg"
+IP = "/usr/sbin/ip"
+
+MAX_CONFIG_SIZE = 256 * 1024
+
+TUNNEL_PATTERN = re.compile(
+    r"^[A-Za-z0-9_.-]{1,15}$"
+)
+
+
+def fail(
+    message: str,
+    exit_code: int = 1,
+) -> None:
+    print(
+        json.dumps(
+            {
+                "ok": False,
+                "error": message,
+            }
+        )
+    )
+    raise SystemExit(exit_code)
+
+
+def success(**data: object) -> None:
+    print(
+        json.dumps(
+            {
+                "ok": True,
+                **data,
+            }
+        )
+    )
+
+
+def get_config_path(name: str) -> Path:
+    return WIREGUARD_DIR / f"{name}.conf"
+
+
+def validate_tunnel_name(
+    name: str,
+    *,
+    require_existing: bool = True,
+) -> str:
+    if not TUNNEL_PATTERN.fullmatch(name):
+        fail("Nieprawidłowa nazwa tunelu.")
+
+    if require_existing:
+        config_path = get_config_path(name)
+
+        if not config_path.is_file():
+            fail(
+                f"Konfiguracja tunelu {name!r} nie istnieje."
+            )
+
+    return name
+
+
+def run(
+    command: list[str],
+    *,
+    check: bool = True,
+) -> subprocess.CompletedProcess[str]:
+    try:
+        return subprocess.run(
+            command,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=check,
+            env={
+                "PATH": "/usr/sbin:/usr/bin:/sbin:/bin",
+                "LANG": "C.UTF-8",
+            },
+        )
+    except subprocess.TimeoutExpired:
+        fail(
+            "Polecenie przekroczyło limit czasu."
+        )
+    except subprocess.CalledProcessError as exc:
+        message = (
+            exc.stderr.strip()
+            or exc.stdout.strip()
+        )
+
+        fail(
+            message
+            or "Operacja WireGuard nie powiodła się."
+        )
+    except FileNotFoundError:
+        fail(
+            f"Nie znaleziono programu: {command[0]}"
+        )
+
+    raise AssertionError("unreachable")
+
+
+def list_tunnels() -> None:
+    tunnels = sorted(
+        (
+            path.stem
+            for path in WIREGUARD_DIR.glob("*.conf")
+            if (
+                path.is_file()
+                and TUNNEL_PATTERN.fullmatch(
+                    path.stem
+                )
+            )
+        ),
+        key=str.casefold,
+    )
+
+    success(tunnels=tunnels)
+
+
+def interface_exists(name: str) -> bool:
+    result = run(
+        [
+            IP,
+            "link",
+            "show",
+            "dev",
+            name,
+        ],
+        check=False,
+    )
+
+    return result.returncode == 0
+
+
+def get_interface_address(name: str) -> str:
+    result = run(
+        [
+            IP,
+            "-brief",
+            "address",
+            "show",
+            "dev",
+            name,
+        ],
+        check=False,
+    )
+
+    if result.returncode != 0:
+        return ""
+
+    columns = result.stdout.split()
+
+    if len(columns) >= 3:
+        return " ".join(columns[2:])
+
+    return ""
+
+
+def tunnel_status(name: str) -> None:
+    name = validate_tunnel_name(name)
+    active = interface_exists(name)
+
+    if not active:
+        success(
+            tunnel=name,
+            active=False,
+            dump="",
+        )
+        return
+
+    result = run(
+        [
+            WG,
+            "show",
+            name,
+            "dump",
+        ],
+        check=False,
+    )
+
+    success(
+        tunnel=name,
+        active=True,
+        dump=(
+            result.stdout
+            if result.returncode == 0
+            else ""
+        ),
+    )
+
+
+def snapshot() -> None:
+    tunnels: list[dict[str, object]] = []
+
+    config_paths = sorted(
+        (
+            path
+            for path in WIREGUARD_DIR.glob("*.conf")
+            if (
+                path.is_file()
+                and TUNNEL_PATTERN.fullmatch(
+                    path.stem
+                )
+            )
+        ),
+        key=lambda path: path.stem.casefold(),
+    )
+
+    for config_path in config_paths:
+        name = config_path.stem
+        active = interface_exists(name)
+
+        dump = ""
+
+        if active:
+            result = run(
+                [
+                    WG,
+                    "show",
+                    name,
+                    "dump",
+                ],
+                check=False,
+            )
+
+            if result.returncode == 0:
+                dump = result.stdout
+
+        tunnels.append(
+            {
+                "name": name,
+                "active": active,
+                "address": (
+                    get_interface_address(name)
+                    if active
+                    else ""
+                ),
+                "dump": dump,
+            }
+        )
+
+    success(tunnels=tunnels)
+
+
+def tunnel_up(name: str) -> None:
+    name = validate_tunnel_name(name)
+
+    if interface_exists(name):
+        success(
+            tunnel=name,
+            active=True,
+            changed=False,
+            message="Tunel jest już aktywny.",
+        )
+        return
+
+    run(
+        [
+            WG_QUICK,
+            "up",
+            name,
+        ]
+    )
+
+    success(
+        tunnel=name,
+        active=True,
+        changed=True,
+    )
+
+
+def tunnel_down(name: str) -> None:
+    name = validate_tunnel_name(name)
+
+    if not interface_exists(name):
+        success(
+            tunnel=name,
+            active=False,
+            changed=False,
+            message="Tunel jest już rozłączony.",
+        )
+        return
+
+    run(
+        [
+            WG_QUICK,
+            "down",
+            name,
+        ]
+    )
+
+    success(
+        tunnel=name,
+        active=False,
+        changed=True,
+    )
+
+
+def read_config(name: str) -> None:
+    name = validate_tunnel_name(name)
+    config_path = get_config_path(name)
+
+    try:
+        stat_result = config_path.stat()
+    except OSError:
+        fail(
+            "Nie udało się odczytać informacji "
+            "o konfiguracji."
+        )
+
+    if stat_result.st_size > MAX_CONFIG_SIZE:
+        fail(
+            "Plik konfiguracji jest zbyt duży."
+        )
+
+    try:
+        content = config_path.read_text(
+            encoding="utf-8",
+        )
+    except UnicodeDecodeError:
+        fail(
+            "Konfiguracja nie jest poprawnym "
+            "tekstem UTF-8."
+        )
+    except OSError:
+        fail(
+            "Nie udało się odczytać konfiguracji."
+        )
+
+    success(
+        tunnel=name,
+        config=content,
+        size=len(
+            content.encode("utf-8")
+        ),
+    )
+
+
+def read_stdin_config() -> str:
+    data = sys.stdin.buffer.read(
+        MAX_CONFIG_SIZE + 1
+    )
+
+    if len(data) > MAX_CONFIG_SIZE:
+        fail(
+            "Konfiguracja przekracza "
+            "dozwolony rozmiar."
+        )
+
+    try:
+        content = data.decode("utf-8")
+    except UnicodeDecodeError:
+        fail(
+            "Konfiguracja nie jest poprawnym "
+            "tekstem UTF-8."
+        )
+
+    if not content.strip():
+        fail(
+            "Konfiguracja jest pusta."
+        )
+
+    if "\x00" in content:
+        fail(
+            "Konfiguracja zawiera "
+            "niedozwolony znak NUL."
+        )
+
+    return content
+
+
+def basic_validate_config(
+    content: str,
+) -> None:
+    has_interface = False
+
+    for line in content.splitlines():
+        stripped = line.strip().casefold()
+
+        if stripped == "[interface]":
+            has_interface = True
+            break
+
+    if not has_interface:
+        fail(
+            "Brak wymaganej sekcji [Interface]."
+        )
+
+
+def create_backup(
+    config_path: Path,
+    name: str,
+) -> Path | None:
+    if not config_path.exists():
+        return None
+
+    try:
+        BACKUP_DIR.mkdir(
+            mode=0o700,
+            parents=True,
+            exist_ok=True,
+        )
+        os.chmod(
+            BACKUP_DIR,
+            0o700,
+        )
+    except OSError:
+        fail(
+            "Nie udało się przygotować "
+            "katalogu kopii zapasowych."
+        )
+
+    timestamp = datetime.now().strftime(
+        "%Y%m%d-%H%M%S"
+    )
+
+    backup_path = (
+        BACKUP_DIR
+        / f"{name}-{timestamp}.conf"
+    )
+
+    suffix = 1
+
+    while backup_path.exists():
+        backup_path = (
+            BACKUP_DIR
+            / f"{name}-{timestamp}-{suffix}.conf"
+        )
+        suffix += 1
+
+    try:
+        shutil.copy2(
+            config_path,
+            backup_path,
+        )
+        os.chown(
+            backup_path,
+            0,
+            0,
+        )
+        os.chmod(
+            backup_path,
+            0o600,
+        )
+    except OSError:
+        fail(
+            "Nie udało się utworzyć "
+            "kopii zapasowej."
+        )
+
+    return backup_path
+
+
+def atomic_write_config(
+    config_path: Path,
+    content: str,
+) -> None:
+    temporary_path: Path | None = None
+
+    try:
+        (
+            file_descriptor,
+            temporary_name,
+        ) = tempfile.mkstemp(
+            prefix=f".{config_path.name}.",
+            suffix=".tmp",
+            dir=str(WIREGUARD_DIR),
+        )
+
+        temporary_path = Path(
+            temporary_name
+        )
+
+        with os.fdopen(
+            file_descriptor,
+            "w",
+            encoding="utf-8",
+            newline="\n",
+        ) as temporary_file:
+            temporary_file.write(content)
+
+            if not content.endswith("\n"):
+                temporary_file.write("\n")
+
+            temporary_file.flush()
+            os.fsync(
+                temporary_file.fileno()
+            )
+
+        os.chown(
+            temporary_path,
+            0,
+            0,
+        )
+        os.chmod(
+            temporary_path,
+            0o600,
+        )
+
+        os.replace(
+            temporary_path,
+            config_path,
+        )
+
+        directory_fd = os.open(
+            WIREGUARD_DIR,
+            os.O_DIRECTORY,
+        )
+
+        try:
+            os.fsync(directory_fd)
+        finally:
+            os.close(directory_fd)
+
+    except OSError:
+        fail(
+            "Nie udało się bezpiecznie "
+            "zapisać konfiguracji."
+        )
+    finally:
+        if (
+            temporary_path is not None
+            and temporary_path.exists()
+        ):
+            try:
+                temporary_path.unlink()
+            except OSError:
+                pass
+
+
+def create_config(name: str) -> None:
+    name = validate_tunnel_name(
+        name,
+        require_existing=False,
+    )
+
+    config_path = get_config_path(name)
+
+    if config_path.exists():
+        fail(
+            f"Konfiguracja tunelu {name!r} już istnieje."
+        )
+
+    content = read_stdin_config()
+
+    basic_validate_config(content)
+
+    atomic_write_config(
+        config_path,
+        content,
+    )
+
+    success(
+        tunnel=name,
+        created=True,
+        active=False,
+    )
+
+
+def delete_config(name: str) -> None:
+    name = validate_tunnel_name(name)
+
+    if interface_exists(name):
+        fail(
+            "Nie można usunąć aktywnego tunelu. "
+            "Najpierw go rozłącz."
+        )
+
+    config_path = get_config_path(name)
+
+    try:
+        config_path.unlink()
+    except FileNotFoundError:
+        fail(
+            f"Konfiguracja tunelu {name!r} nie istnieje."
+        )
+    except OSError as exc:
+        fail(
+            f"Nie udało się usunąć konfiguracji: {exc}"
+        )
+
+    success(
+        tunnel=name,
+        deleted=True,
+        active=False,
+    )
+
+
+def write_config(name: str) -> None:
+    name = validate_tunnel_name(name)
+    content = read_stdin_config()
+
+    basic_validate_config(content)
+
+    config_path = get_config_path(name)
+    active = interface_exists(name)
+
+    backup_path = create_backup(
+        config_path,
+        name,
+    )
+
+    atomic_write_config(
+        config_path,
+        content,
+    )
+
+    success(
+        tunnel=name,
+        written=True,
+        active=active,
+        restart_required=active,
+        backup=(
+            str(backup_path)
+            if backup_path is not None
+            else ""
+        ),
+    )
+
+
+def restart_tunnel(name: str) -> None:
+    name = validate_tunnel_name(name)
+
+    was_active = interface_exists(name)
+
+    if was_active:
+        down_result = run(
+            [
+                WG_QUICK,
+                "down",
+                name,
+            ],
+            check=False,
+        )
+
+        if down_result.returncode != 0:
+            message = (
+                down_result.stderr.strip()
+                or down_result.stdout.strip()
+                or (
+                    "Nie udało się zatrzymać "
+                    "tunelu."
+                )
+            )
+
+            fail(
+                "Restart nie powiódł się podczas "
+                f"zatrzymywania tunelu: {message}"
+            )
+
+    up_result = run(
+        [
+            WG_QUICK,
+            "up",
+            name,
+        ],
+        check=False,
+    )
+
+    if up_result.returncode != 0:
+        message = (
+            up_result.stderr.strip()
+            or up_result.stdout.strip()
+            or (
+                "Nie udało się uruchomić "
+                "tunelu."
+            )
+        )
+
+        fail(
+            "Konfiguracja została zapisana, "
+            "ale ponowne uruchomienie tunelu "
+            f"nie powiodło się: {message}"
+        )
+
+    success(
+        tunnel=name,
+        active=True,
+        restarted=True,
+    )
+
+
+def validate_backup_filename(
+    name: str,
+    backup_filename: str,
+) -> Path:
+    filename = Path(
+        backup_filename
+    ).name
+
+    if filename != backup_filename:
+        fail(
+            "Nieprawidłowa nazwa pliku "
+            "kopii zapasowej."
+        )
+
+    prefix = f"{name}-"
+
+    if (
+        not filename.startswith(prefix)
+        or not filename.endswith(".conf")
+    ):
+        fail(
+            "Kopia zapasowa nie należy "
+            "do wskazanego tunelu."
+        )
+
+    backup_path = (
+        BACKUP_DIR
+        / filename
+    )
+
+    try:
+        resolved_backup = (
+            backup_path.resolve()
+        )
+        resolved_backup_dir = (
+            BACKUP_DIR.resolve()
+        )
+    except OSError:
+        fail(
+            "Nie udało się sprawdzić "
+            "kopii zapasowej."
+        )
+
+    if (
+        resolved_backup.parent
+        != resolved_backup_dir
+    ):
+        fail(
+            "Nieprawidłowa ścieżka "
+            "kopii zapasowej."
+        )
+
+    if not resolved_backup.is_file():
+        fail(
+            "Wskazana kopia zapasowa "
+            "nie istnieje."
+        )
+
+    return resolved_backup
+
+
+def restore_backup(
+    name: str,
+    backup_filename: str,
+) -> None:
+    name = validate_tunnel_name(name)
+
+    backup_path = (
+        validate_backup_filename(
+            name,
+            backup_filename,
+        )
+    )
+
+    config_path = get_config_path(name)
+
+    try:
+        content = backup_path.read_text(
+            encoding="utf-8",
+        )
+    except UnicodeDecodeError:
+        fail(
+            "Kopia zapasowa nie jest "
+            "poprawnym tekstem UTF-8."
+        )
+    except OSError:
+        fail(
+            "Nie udało się odczytać "
+            "kopii zapasowej."
+        )
+
+    if (
+        len(content.encode("utf-8"))
+        > MAX_CONFIG_SIZE
+    ):
+        fail(
+            "Kopia zapasowa jest zbyt duża."
+        )
+
+    basic_validate_config(content)
+
+    recovery_backup = create_backup(
+        config_path,
+        name,
+    )
+
+    atomic_write_config(
+        config_path,
+        content,
+    )
+
+    success(
+        tunnel=name,
+        restored=True,
+        restored_from=str(
+            backup_path
+        ),
+        recovery_backup=(
+            str(recovery_backup)
+            if recovery_backup is not None
+            else ""
+        ),
+    )
+
+
+def main() -> None:
+    if len(sys.argv) < 2:
+        fail("Brak operacji.")
+
+    operation = sys.argv[1]
+
+    if (
+        operation == "snapshot"
+        and len(sys.argv) == 2
+    ):
+        snapshot()
+        return
+
+    if (
+        operation == "list"
+        and len(sys.argv) == 2
+    ):
+        list_tunnels()
+        return
+
+    if (
+        operation == "status"
+        and len(sys.argv) == 3
+    ):
+        tunnel_status(
+            sys.argv[2]
+        )
+        return
+
+    if (
+        operation == "up"
+        and len(sys.argv) == 3
+    ):
+        tunnel_up(
+            sys.argv[2]
+        )
+        return
+
+    if (
+        operation == "down"
+        and len(sys.argv) == 3
+    ):
+        tunnel_down(
+            sys.argv[2]
+        )
+        return
+
+    if (
+        operation == "read-config"
+        and len(sys.argv) == 3
+    ):
+        read_config(
+            sys.argv[2]
+        )
+        return
+
+    if (
+        operation == "create-config"
+        and len(sys.argv) == 3
+    ):
+        create_config(
+            sys.argv[2]
+        )
+        return
+
+    if (
+        operation == "delete-config"
+        and len(sys.argv) == 3
+    ):
+        delete_config(
+            sys.argv[2]
+        )
+        return
+
+    if (
+        operation == "write-config"
+        and len(sys.argv) == 3
+    ):
+        write_config(
+            sys.argv[2]
+        )
+        return
+
+    if (
+        operation == "restart"
+        and len(sys.argv) == 3
+    ):
+        restart_tunnel(
+            sys.argv[2]
+        )
+        return
+
+    if (
+        operation == "restore-backup"
+        and len(sys.argv) == 4
+    ):
+        restore_backup(
+            sys.argv[2],
+            sys.argv[3],
+        )
+        return
+
+    fail(
+        "Niedozwolona operacja "
+        "lub nieprawidłowe argumenty."
+    )
+
+
+if __name__ == "__main__":
+    main()

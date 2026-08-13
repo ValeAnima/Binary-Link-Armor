@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Binary Link Armor
+Comment=Desktop manager for WireGuard tunnels
+Exec=/opt/binary-link-armor/.venv/bin/python /opt/binary-link-armor/bla.py
+Icon=/opt/binary-link-armor/assets/binary-link-armor.png
+Terminal=false
+Categories=Network;Utility;
+StartupNotify=true

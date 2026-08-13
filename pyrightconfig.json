@@ -1,0 +1,14 @@
+{
+    "venvPath": ".",
+    "venv": ".venv",
+    "include": [
+        "wireguard_gui",
+        "tests",
+        "app.py"
+    ],
+    "extraPaths": [
+        "."
+    ],
+    "pythonVersion": "3.13",
+    "typeCheckingMode": "basic"
+}
