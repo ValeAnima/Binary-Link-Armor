@@ -215,6 +215,9 @@ class MainWindowUiMixin:
         self.add_tunnel_button.setText(
             tr("sidebar.add_tunnel")
         )
+        self.import_tunnel_button.setText(
+            tr("sidebar.import_tunnel")
+        )
         self.refresh_button.setText(
             tr("sidebar.refresh")
         )
@@ -308,6 +311,16 @@ class MainWindowUiMixin:
             self.create_new_tunnel
         )
 
+        self.import_tunnel_button = QPushButton(
+            tr("sidebar.import_tunnel")
+        )
+        self.import_tunnel_button.setObjectName(
+            "secondaryButton"
+        )
+        self.import_tunnel_button.clicked.connect(
+            self.import_tunnel_config
+        )
+
         self.refresh_button = QPushButton(
             tr("sidebar.refresh")
         )
@@ -327,6 +340,9 @@ class MainWindowUiMixin:
         )
         layout.addWidget(
             self.add_tunnel_button
+        )
+        layout.addWidget(
+            self.import_tunnel_button
         )
         layout.addWidget(
             self.refresh_button

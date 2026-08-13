@@ -3,6 +3,12 @@ from pathlib import Path
 
 from wireguard_gui.i18n import tr
 from wireguard_gui.errors import AppError
+from wireguard_gui.config import (
+    ConfigParseError,
+    ValidationSeverity,
+    parse_config,
+    validate_config,
+)
 
 import re
 
@@ -175,6 +181,188 @@ class MainWindowActionsMixin:
             self,
             tr("actions.created_title"),
             tr("actions.created_body", name=name),
+        )
+
+    def import_tunnel_config(
+        self: MainWindow,
+    ) -> None:
+        file_name, _ = QFileDialog.getOpenFileName(
+            self,
+            tr("import_tunnel.title"),
+            "",
+            tr("import_tunnel.filter"),
+        )
+
+        if not file_name:
+            return
+
+        source_path = Path(file_name)
+        name = source_path.stem
+
+        if not re.fullmatch(
+            r"[A-Za-z0-9_.-]{1,15}",
+            name,
+        ):
+            QMessageBox.warning(
+                self,
+                tr("import_tunnel.title"),
+                tr(
+                    "import_tunnel.name_invalid",
+                    name=name,
+                ),
+            )
+            return
+
+        if name in self.tunnels:
+            QMessageBox.warning(
+                self,
+                tr("import_tunnel.title"),
+                tr(
+                    "actions.name_exists",
+                    name=name,
+                ),
+            )
+            return
+
+        try:
+            content = source_path.read_text(
+                encoding="utf-8"
+            )
+        except UnicodeDecodeError:
+            QMessageBox.critical(
+                self,
+                tr("import_tunnel.title"),
+                tr("import_tunnel.utf8_error"),
+            )
+            return
+        except OSError as exc:
+            QMessageBox.critical(
+                self,
+                tr("import_tunnel.title"),
+                tr(
+                    "import_tunnel.read_error",
+                    error=str(exc),
+                ),
+            )
+            return
+
+        try:
+            config = parse_config(
+                content,
+                name=name,
+            )
+        except ConfigParseError as exc:
+            message = tr(
+                exc.message_key,
+                **exc.message_params,
+            )
+
+            if exc.line_number is not None:
+                message = tr(
+                    "parser.line_error",
+                    line=exc.line_number,
+                    message=message,
+                )
+
+            QMessageBox.critical(
+                self,
+                tr("import_tunnel.invalid_title"),
+                message,
+            )
+            return
+
+        issues = validate_config(config)
+
+        errors = [
+            issue
+            for issue in issues
+            if (
+                issue.severity
+                is ValidationSeverity.ERROR
+            )
+        ]
+
+        warnings = [
+            issue
+            for issue in issues
+            if (
+                issue.severity
+                is ValidationSeverity.WARNING
+            )
+        ]
+
+        if errors:
+            first_error = errors[0]
+
+            message = tr(
+                first_error.message_key,
+                **first_error.message_params,
+            )
+
+            if len(errors) > 1:
+                message += tr(
+                    "config_editor.more",
+                    count=len(errors) - 1,
+                )
+
+            QMessageBox.critical(
+                self,
+                tr("import_tunnel.invalid_title"),
+                message,
+            )
+            return
+
+        if warnings:
+            first_warning = warnings[0]
+
+            message = tr(
+                first_warning.message_key,
+                **first_warning.message_params,
+            )
+
+            if len(warnings) > 1:
+                message += tr(
+                    "config_editor.more",
+                    count=len(warnings) - 1,
+                )
+
+            answer = QMessageBox.question(
+                self,
+                tr("import_tunnel.warning_title"),
+                tr(
+                    "import_tunnel.warning_body",
+                    message=message,
+                ),
+                QMessageBox.StandardButton.Yes
+                | QMessageBox.StandardButton.No,
+                QMessageBox.StandardButton.No,
+            )
+
+            if (
+                answer
+                != QMessageBox.StandardButton.Yes
+            ):
+                return
+
+        try:
+            create_tunnel_config(
+                name,
+                content,
+            )
+        except WireGuardError as exc:
+            self.show_backend_error(exc)
+            return
+
+        self.selected_tunnel = name
+        self.refresh_tunnels()
+
+        QMessageBox.information(
+            self,
+            tr("import_tunnel.success_title"),
+            tr(
+                "import_tunnel.success_body",
+                name=name,
+            ),
         )
 
     def add_device_to_selected_tunnel(
