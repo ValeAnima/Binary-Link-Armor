@@ -652,5 +652,28 @@ STRINGS.update({
     "client_store.client_exists": "Klient „{name}” jest już zapisany.",
     "provisioning.server_private_key_missing": "Konfiguracja serwera nie zawiera PrivateKey.",
     "serializer.unsupported_line_type": "Nieobsługiwany typ linii: {kind}",
-    "error.with_detail": "{message}\n\nSzczegóły: {detail}",
+    "error.with_detail": "{message}\\n\\nSzczegóły: {detail}",
+
+    "sidebar.import_tunnel": "Importuj tunel",
+    "import_tunnel.title": "Importuj tunel",
+    "import_tunnel.filter": "Konfiguracja WireGuard (*.conf);;Wszystkie pliki (*)",
+    "import_tunnel.name_invalid": (
+        "Nazwa pliku „{name}” nie może być użyta jako nazwa tunelu. "
+        "Użyj 1–15 znaków: liter, cyfr, podkreślenia, myślnika lub kropki."
+    ),
+    "import_tunnel.utf8_error": (
+        "Wybrany plik nie jest poprawnym tekstem UTF-8."
+    ),
+    "import_tunnel.read_error": (
+        "Nie udało się odczytać wybranego pliku.\n\n{error}"
+    ),
+    "import_tunnel.invalid_title": "Nieprawidłowa konfiguracja WireGuard",
+    "import_tunnel.warning_title": "Ostrzeżenie konfiguracji",
+    "import_tunnel.warning_body": (
+        "{message}\n\nCzy mimo to zaimportować tę konfigurację?"
+    ),
+    "import_tunnel.success_title": "Tunel zaimportowany",
+    "import_tunnel.success_body": (
+        "Tunel „{name}” został pomyślnie zaimportowany."
+    ),
 })
